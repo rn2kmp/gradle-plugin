@@ -43,7 +43,6 @@ gradlePlugin {
 }
 
 mavenPublishing {
-    configure(KotlinJvm(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
     publishToMavenCentral()
     signAllPublications()
     pom {
