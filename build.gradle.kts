@@ -12,6 +12,7 @@ plugins {
 repositories {
     gradlePluginPortal()
     mavenCentral()
+    mavenLocal()
 }
 
 kotlin {
@@ -19,6 +20,7 @@ kotlin {
     dependencies {
         implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
         implementation("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.12")
+        implementation("dev.rn2kmp:frontend-ksp:0.1.0")
     }
 }
 
@@ -32,10 +34,10 @@ gradlePlugin {
     plugins {
         create("rn2kmp-gradle-plugin") {
             id = "dev.rn2kmp"
-            implementationClass = "dev.rn2kmp.Rn2kmpPlugin"
+            implementationClass = "dev.rn2kmp.gradle.Rn2kmpPlugin"
             displayName = "Rn2kmp"
             description = "Migrate from React Native to Kotlin Multiplatform, one component at a time."
-            tags = listOf("ksp")
+            tags = listOf("kmp", "react-native", "ksp")
         }
     }
 }
