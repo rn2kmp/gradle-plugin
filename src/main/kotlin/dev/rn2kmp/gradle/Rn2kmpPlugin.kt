@@ -3,11 +3,9 @@ package dev.rn2kmp.gradle
 import com.google.devtools.ksp.gradle.KspExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.tasks.Exec
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.getByType
-import org.gradle.kotlin.dsl.register
 import org.gradle.process.ExecOperations
 import java.io.File
 import javax.inject.Inject
@@ -70,5 +68,25 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
         val extension = extensions.getByType<Rn2kmpExtension>()
         val kspConfig = getKspConfig()
 
+        val generateBindings = project.tasks.register(
+            "generateReactNativeBindings",
+            GenerateBindingsTask::class.java,
+        ) {
+            group = "rn2kmp"
+            description = "Generates React Native bindings from the RN2KMP registry"
+
+            dependsOn("kspCommonMainKotlinMetadata")
+
+            registryFile.set(project.layout.buildDirectory.file("generated/ksp/metadata/commonMain/resources/rn2kmp/registry.json"))
+            packageName.set("react-native-kmp")
+            moduleName.set("NativeKmp")
+            codegenName.set("ReactNativeKmpSpec")
+            androidNamespace.set("me.nathanfallet.reactnativekmp")
+            frameworkName.set("Shared")
+            packageDirectory.set(project.layout.buildDirectory.dir("generated/rn2kmp/package"))
+            commonMainDirectory.set(project.layout.buildDirectory.dir("generated/rn2kmp/kotlin/commonMain"))
+            androidMainDirectory.set(project.layout.buildDirectory.dir("generated/rn2kmp/kotlin/androidMain"))
+            iosMainDirectory.set(project.layout.buildDirectory.dir("generated/rn2kmp/kotlin/iosMain"))
+        }
     }
 }

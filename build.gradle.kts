@@ -1,7 +1,3 @@
-import com.vanniktech.maven.publish.JavadocJar
-import com.vanniktech.maven.publish.KotlinJvm
-import com.vanniktech.maven.publish.SourcesJar
-
 plugins {
     `kotlin-dsl`
     id("com.gradle.plugin-publish") version "1.2.1"
@@ -20,7 +16,11 @@ kotlin {
     dependencies {
         implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
         implementation("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.12")
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0")
+
+        implementation("dev.rn2kmp:ir:0.1.0")
         implementation("dev.rn2kmp:frontend-ksp:0.1.0")
+        implementation("dev.rn2kmp:backend-typescript:0.1.0")
     }
 }
 
