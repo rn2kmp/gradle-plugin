@@ -1,5 +1,9 @@
 package dev.rn2kmp.gradle
 
+import dev.rn2kmp.backend.android.AndroidBackend
+import dev.rn2kmp.backend.android.AndroidBackendConfiguration
+import dev.rn2kmp.backend.ios.IosBackend
+import dev.rn2kmp.backend.ios.IosBackendConfiguration
 import dev.rn2kmp.backend.typescript.TypeScriptBackend
 import dev.rn2kmp.backend.typescript.TypeScriptBackendConfiguration
 import dev.rn2kmp.ir.backends.BackendConfiguration
@@ -65,7 +69,6 @@ abstract class GenerateBindingsTask : DefaultTask() {
                     ),
                 )
             )
-            /*
             addAll(
                 AndroidBackend().generate(
                     registry,
@@ -84,7 +87,6 @@ abstract class GenerateBindingsTask : DefaultTask() {
                     ),
                 )
             )
-            */
         }
 
         val destinations = mapOf(

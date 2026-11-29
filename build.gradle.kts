@@ -21,6 +21,8 @@ kotlin {
         implementation("dev.rn2kmp:ir:0.1.0")
         implementation("dev.rn2kmp:frontend-ksp:0.1.0")
         implementation("dev.rn2kmp:backend-typescript:0.1.0")
+        implementation("dev.rn2kmp:backend-android:0.1.0")
+        implementation("dev.rn2kmp:backend-ios:0.1.0")
     }
 }
 
