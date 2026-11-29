@@ -31,10 +31,10 @@ interface Rn2kmpExtension {
     /** JVM package of the generated Android library. Defaults to the project group followed by the package name. */
     val androidNamespace: Property<String>
 
-    /** Base name of the Kotlin/Native framework. Defaults to the one of the first framework binary, else the project name. */
+    /** Base name of the Kotlin/Native framework. Defaults to the one of the CocoaPods framework, else of the first framework binary, else the project name. */
     val frameworkName: Property<String>
 
-    /** CocoaPods name of the KMP project. Defaults to the project name, as the Kotlin CocoaPods plugin does. */
+    /** CocoaPods name of the KMP project. Defaults to the `cocoapods { name }` of the Kotlin CocoaPods plugin. */
     val podName: Property<String>
 
     /** npm name of the package wrapping the KMP project for autolinking. Defaults to `<packageName>-shared`. */
@@ -43,12 +43,15 @@ interface Rn2kmpExtension {
     /** Directory of the generated React Native package. Defaults to `build/generated/rn2kmp/package`. It is cleaned on each generation. */
     val packageDirectory: DirectoryProperty
 
-    /** Local Maven repository the Android artifacts of the KMP project are published to. Defaults to `build/react-native-kmp-maven`. */
+    /**
+     * Local Maven repository the Android artifacts of the KMP project are published to, declared as the `rn2kmp`
+     * publishing repository and filled with the dependencies by `exportAndroidArtifacts`. Defaults to `build/generated/rn2kmp/maven`.
+     */
     val mavenRepositoryDirectory: DirectoryProperty
 
     /**
      * Tasks of this project that fill [mavenRepositoryDirectory], run by the generated Android library before its build.
-     * Defaults to `publishAllPublicationsToReactNativeKmpRepository` and `exportAndroidArtifacts`.
+     * Defaults to `publishAllPublicationsToRn2kmpRepository` and `exportAndroidArtifacts`.
      */
     val publishTasks: ListProperty<String>
 }

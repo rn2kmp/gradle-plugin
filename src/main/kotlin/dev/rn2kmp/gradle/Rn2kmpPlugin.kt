@@ -2,12 +2,15 @@ package dev.rn2kmp.gradle
 
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.plugins.ExtensionAware
+import org.gradle.api.publish.PublishingExtension
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.cocoapods.CocoapodsExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.Framework
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
@@ -18,7 +21,15 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
         project.pluginManager.apply("com.google.devtools.ksp")
         project.configureExtensions()
         project.configureKspProcessor()
+        // The Android artifact is published to a local repository read by the generated Android library,
+        // and the generated pod depends on the pod of the KMP project.
+        project.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+            project.pluginManager.apply("maven-publish")
+            project.pluginManager.apply("org.jetbrains.kotlin.native.cocoapods")
+        }
         project.afterEvaluate {
+            project.configurePublishing()
+            project.configureCocoapods()
             project.configureTasks()
         }
     }
@@ -33,20 +44,53 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
             listOf(group.toString(), suffix).filter { it.isNotEmpty() }.joinToString(".")
         })
         extension.frameworkName.convention(provider { frameworkBaseName() ?: name.toPascalCase() })
-        extension.podName.convention(name)
+        extension.podName.convention(provider { cocoapods()?.name ?: name })
         extension.sharedPackageName.convention(extension.packageName.map { "$it-shared" })
         extension.packageDirectory.convention(layout.buildDirectory.dir("generated/rn2kmp/package"))
-        extension.mavenRepositoryDirectory.convention(layout.buildDirectory.dir("react-native-kmp-maven"))
-        extension.publishTasks.convention(listOf("publishAllPublicationsToReactNativeKmpRepository", "exportAndroidArtifacts"))
+        extension.mavenRepositoryDirectory.convention(layout.buildDirectory.dir("generated/rn2kmp/maven"))
+        extension.publishTasks.convention(listOf(PUBLISH_TASK, EXPORT_TASK))
     }
 
-    /** Base name of the first Kotlin/Native framework, which prefixes every Objective-C name of the KMP project. */
-    private fun Project.frameworkBaseName(): String? =
-        extensions.findByType(KotlinMultiplatformExtension::class.java)
+    /**
+     * Base name of the framework the pod ships, which prefixes every Objective-C name of the KMP project:
+     * the CocoaPods one (binaries named `pod*`), else the first framework.
+     */
+    private fun Project.frameworkBaseName(): String? {
+        val frameworks = extensions.findByType(KotlinMultiplatformExtension::class.java)
             ?.targets?.withType<KotlinNativeTarget>()
             ?.flatMap { it.binaries.withType<Framework>() }
-            ?.firstOrNull()
-            ?.baseName
+            .orEmpty()
+        return (frameworks.firstOrNull { it.name.startsWith("pod") } ?: frameworks.firstOrNull())?.baseName
+    }
+
+    private fun Project.cocoapods(): CocoapodsExtension? =
+        (extensions.findByType(KotlinMultiplatformExtension::class.java) as? ExtensionAware)
+            ?.extensions?.findByType(CocoapodsExtension::class.java)
+
+    /** Adds the local repository the Android library resolves the KMP artifact from, and the task filling its dependencies. */
+    private fun Project.configurePublishing() {
+        val extension = extensions.getByType<Rn2kmpExtension>()
+        val publishing = extensions.findByType(PublishingExtension::class.java) ?: return
+        publishing.repositories.maven {
+            name = REPOSITORY_NAME
+            url = extension.mavenRepositoryDirectory.get().asFile.toURI()
+        }
+        tasks.register(EXPORT_TASK, ExportAndroidArtifactsTask::class.java) {
+            group = "rn2kmp"
+            description = "Copies the Android runtime dependencies into the rn2kmp Maven repository"
+            configurationName.convention("androidRuntimeClasspath")
+            repositoryDirectory.set(extension.mavenRepositoryDirectory)
+        }
+    }
+
+    /** Fills what the podspec needs when the build script does not, without overriding it. */
+    private fun Project.configureCocoapods() {
+        val cocoapods = cocoapods() ?: return
+        if (cocoapods.summary == null) cocoapods.summary = "Kotlin Multiplatform project $name, linked to React Native by rn2kmp"
+        if (cocoapods.homepage == null) cocoapods.homepage = "https://github.com/rn2kmp/compiler"
+        // Same minimum as the generated React Native pod, which depends on this one.
+        if (cocoapods.ios.deploymentTarget == null) cocoapods.ios.deploymentTarget = "15.1"
+    }
 
     private fun Project.getKspConfig(): KspConfig {
         return if (plugins.hasPlugin("org.jetbrains.kotlin.multiplatform")) KspConfig(
@@ -83,6 +127,9 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
             description = "Generates React Native bindings from the RN2KMP registry"
 
             dependsOn(kspConfig.taskName)
+            // The generated package is usable as is: the Android dependencies are exported, the KMP podspec is written,
+            // and CocoaPods finds a framework (a dummy one until the first Xcode build, a valid one is kept).
+            dependsOn(project.tasks.matching { it.name in setOf(EXPORT_TASK, "podspec", "generateDummyFramework") })
 
             registryFile.set(layout.buildDirectory.file("generated/ksp/metadata/commonMain/resources/rn2kmp/registry.json"))
             packageName.set(extension.packageName)
@@ -114,6 +161,12 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val REPOSITORY_NAME = "rn2kmp"
+        const val PUBLISH_TASK = "publishAllPublicationsToRn2kmpRepository"
+        const val EXPORT_TASK = "exportAndroidArtifacts"
     }
 
     private fun String.removeScope() = substringAfter('/')
