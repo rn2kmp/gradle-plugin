@@ -51,25 +51,64 @@ abstract class ExportAndroidArtifactsTask : DefaultTask() {
             source.copyTo(id.directoryIn(repository).resolve("${id.module}-${id.version}.${source.extension}"), overwrite = true)
         }
 
-        modules.forEach { id ->
+        // Metadata is also needed for modules without artifacts of their own: the root module of a multiplatform
+        // dependency is what other modules reference, and its Gradle metadata redirects to the Android or JVM module.
+        modules += configuration.incoming.resolutionResult.allComponents
+            .mapNotNull { it.id as? ModuleComponentIdentifier }
+
+        // Parent POMs are not part of the dependency graph, but Gradle reads them for modules that only have a POM.
+        val pending = ArrayDeque(modules.map { Coordinates(it.group, it.module, it.version) })
+        val exported = mutableSetOf<Coordinates>()
+        while (pending.isNotEmpty()) {
+            val coordinates = pending.removeFirst()
+            if (!exported.add(coordinates)) continue
             for (extension in listOf("pom", "module")) {
-                val metadata = project.configurations.detachedConfiguration(
-                    project.dependencies.create("${id.group}:${id.module}:${id.version}@$extension")
-                ).apply { isTransitive = false }
-                try {
-                    metadata.resolve().single().copyTo(
-                        id.directoryIn(repository).resolve("${id.module}-${id.version}.$extension"),
-                        overwrite = true,
-                    )
-                } catch (e: Exception) {
-                    // Modules published without Gradle metadata only have a POM.
-                    logger.info("[RN2KMP] No $extension for $id: ${e.message}")
-                }
+                val file = copyMetadata(coordinates, extension, repository) ?: continue
+                if (extension == "pom") parentOf(file)?.let(pending::addLast)
             }
         }
 
-        logger.lifecycle("[RN2KMP] Exported ${modules.size} Android dependencies to $repository")
+        logger.lifecycle("[RN2KMP] Exported ${exported.size} Android dependency modules to $repository")
     }
+
+    private data class Coordinates(val group: String, val module: String, val version: String)
+
+    /** Copies the POM or Gradle module metadata of a module, from whichever repository of the project has it. */
+    private fun copyMetadata(coordinates: Coordinates, extension: String, repository: java.io.File): java.io.File? {
+        val (group, module, version) = coordinates
+        val metadata = project.configurations.detachedConfiguration(
+            project.dependencies.create("$group:$module:$version@$extension")
+        ).apply { isTransitive = false }
+        return try {
+            val directory = repository.resolve("${group.replace('.', '/')}/$module/$version").apply { mkdirs() }
+            metadata.resolve().single().copyTo(directory.resolve("$module-$version.$extension"), overwrite = true)
+        } catch (e: Exception) {
+            // Modules published without Gradle metadata only have a POM, parent POMs only have a POM.
+            logger.info("[RN2KMP] No $extension for $group:$module:$version: ${e.message}")
+            null
+        }
+    }
+
+    /** The `<parent>` of a POM, which inherits its group and version when they are not repeated. */
+    private fun parentOf(pom: java.io.File): Coordinates? = try {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            // POMs come from remote repositories: no external entities.
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+        val root = factory.newDocumentBuilder().parse(pom).documentElement
+        val parent = root.childElements().firstOrNull { it.tagName == "parent" }
+        parent?.let { element ->
+            fun text(name: String) = element.childElements().firstOrNull { it.tagName == name }?.textContent?.trim()
+            val group = text("groupId"); val module = text("artifactId"); val version = text("version")
+            if (group != null && module != null && version != null) Coordinates(group, module, version) else null
+        }
+    } catch (e: Exception) {
+        logger.info("[RN2KMP] Could not read the parent of $pom: ${e.message}")
+        null
+    }
+
+    private fun org.w3c.dom.Element.childElements(): List<org.w3c.dom.Element> =
+        (0 until childNodes.length).mapNotNull { childNodes.item(it) as? org.w3c.dom.Element }
 
     private fun ModuleComponentIdentifier.directoryIn(repository: java.io.File) =
         repository.resolve("${group.replace('.', '/')}/$module/$version").apply { mkdirs() }
