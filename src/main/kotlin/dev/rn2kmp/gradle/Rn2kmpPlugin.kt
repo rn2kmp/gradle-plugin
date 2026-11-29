@@ -92,11 +92,11 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
         }
 
         project.extensions.configure<KotlinMultiplatformExtension> {
-            sourceSets.named("androidMain") {
-                kotlin.srcDir(generateBindings.flatMap { it.androidMainDirectory })
-            }
-            sourceSets.named("iosMain") {
-                kotlin.srcDir(generateBindings.flatMap { it.iosMainDirectory })
+            sourceSets.configureEach {
+                when (name) {
+                    "androidMain" -> kotlin.srcDir(generateBindings.flatMap { it.androidMainDirectory })
+                    "iosMain" -> kotlin.srcDir(generateBindings.flatMap { it.iosMainDirectory })
+                }
             }
         }
     }
