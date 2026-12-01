@@ -4,18 +4,14 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.api.publish.PublishingExtension
-import org.gradle.kotlin.dsl.configure
-import org.gradle.kotlin.dsl.create
-import org.gradle.kotlin.dsl.dependencies
-import org.gradle.kotlin.dsl.getByType
-import org.gradle.kotlin.dsl.withType
+import org.gradle.kotlin.dsl.*
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.cocoapods.CocoapodsExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.Framework
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 abstract class Rn2kmpPlugin : Plugin<Project> {
-    private val rn2kmpVersion = "0.1.0"
+    private val rn2kmpVersion = "0.1.1"
 
     override fun apply(project: Project) {
         project.pluginManager.apply("com.google.devtools.ksp")
@@ -37,7 +33,9 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
     private fun Project.configureExtensions() {
         val extension = extensions.create<Rn2kmpExtension>("rn2kmp")
         extension.packageName.convention("react-native-${name.toKebabCase()}")
-        extension.moduleName.convention(extension.packageName.map { "Native" + it.removeScope().removePrefix("react-native-").toPascalCase() })
+        extension.moduleName.convention(extension.packageName.map {
+            "Native" + it.removeScope().removePrefix("react-native-").toPascalCase()
+        })
         extension.codegenName.convention(extension.packageName.map { it.removeScope().toPascalCase() + "Spec" })
         extension.androidNamespace.convention(extension.packageName.map { packageName ->
             val suffix = packageName.removeScope().filter { it.isLetterOrDigit() }.lowercase()
@@ -86,7 +84,8 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
     /** Fills what the podspec needs when the build script does not, without overriding it. */
     private fun Project.configureCocoapods() {
         val cocoapods = cocoapods() ?: return
-        if (cocoapods.summary == null) cocoapods.summary = "Kotlin Multiplatform project $name, linked to React Native by rn2kmp"
+        if (cocoapods.summary == null) cocoapods.summary =
+            "Kotlin Multiplatform project $name, linked to React Native by rn2kmp"
         if (cocoapods.homepage == null) cocoapods.homepage = "https://github.com/rn2kmp/compiler"
         // Same minimum as the generated React Native pod, which depends on this one.
         if (cocoapods.ios.deploymentTarget == null) cocoapods.ios.deploymentTarget = "15.1"
@@ -133,7 +132,9 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
 
             registryFile.set(layout.buildDirectory.file("generated/ksp/metadata/commonMain/resources/rn2kmp/registry.json"))
             packageName.set(extension.packageName)
-            packageVersion.set(provider { project.version.toString().takeUnless { it == Project.DEFAULT_VERSION } ?: "0.0.0" })
+            packageVersion.set(provider {
+                project.version.toString().takeUnless { it == Project.DEFAULT_VERSION } ?: "0.0.0"
+            })
             moduleName.set(extension.moduleName)
             codegenName.set(extension.codegenName)
             androidNamespace.set(extension.androidNamespace)

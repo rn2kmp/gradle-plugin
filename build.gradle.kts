@@ -11,6 +11,9 @@ repositories {
     mavenLocal()
 }
 
+group = "dev.rn2kmp"
+version = "0.1.1"
+
 kotlin {
     jvmToolchain(21)
     dependencies {
@@ -18,16 +21,13 @@ kotlin {
         implementation("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.12")
         implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0")
 
-        implementation("dev.rn2kmp:ir:0.1.0")
-        implementation("dev.rn2kmp:frontend-ksp:0.1.0")
-        implementation("dev.rn2kmp:backend-typescript:0.1.0")
-        implementation("dev.rn2kmp:backend-android:0.1.0")
-        implementation("dev.rn2kmp:backend-ios:0.1.0")
+        implementation("dev.rn2kmp:ir:${version}")
+        implementation("dev.rn2kmp:frontend-ksp:${version}")
+        implementation("dev.rn2kmp:backend-typescript:${version}")
+        implementation("dev.rn2kmp:backend-android:${version}")
+        implementation("dev.rn2kmp:backend-ios:${version}")
     }
 }
-
-group = "dev.rn2kmp"
-version = "0.1.0"
 
 gradlePlugin {
     website = "https://github.com/rn2kmp/gradle-plugin"
