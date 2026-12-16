@@ -11,7 +11,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.Framework
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 abstract class Rn2kmpPlugin : Plugin<Project> {
-    private val rn2kmpVersion = "0.1.1"
+    private val rn2kmpVersion = "0.2.0"
 
     override fun apply(project: Project) {
         project.pluginManager.apply("com.google.devtools.ksp")
