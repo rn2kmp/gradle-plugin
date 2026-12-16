@@ -3,12 +3,17 @@ plugins {
     id("com.gradle.plugin-publish") version "1.2.1"
     id("com.google.devtools.ksp") version "2.3.12"
     id("com.vanniktech.maven.publish") version "0.37.0"
+    id("org.jetbrains.kotlinx.kover") version "0.9.11"
 }
 
 repositories {
     gradlePluginPortal()
     mavenCentral()
     mavenLocal()
+}
+
+dependencies {
+    testImplementation(kotlin("test-junit"))
 }
 
 group = "dev.rn2kmp"
