@@ -133,7 +133,7 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
             if (webTarget == null) "generateReactNativeBindings" else "generateReactNativeSources",
             GenerateBindingsTask::class.java,
         ) {
-            group = "rn2kmp"
+            if (webTarget == null) group = "rn2kmp"
             description = "Generates React Native bindings from the RN2KMP registry"
 
             dependsOn(kspConfig.taskName)
@@ -164,6 +164,8 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
             if (webTarget == null) {
                 packageDirectory.set(extension.packageDirectory)
             } else {
+                val main = webTarget.compilations.getByName("main")
+                webResourceOutputs.from(project.tasks.named(main.processResourcesTaskName))
                 installedPackageDirectory.set(extension.packageDirectory)
                 packageDirectory.set(layout.buildDirectory.dir("generated/rn2kmp/package-staging"))
                 jsMainDirectory.set(layout.buildDirectory.dir("generated/rn2kmp/kotlin/${webTarget.name}Main"))
@@ -175,6 +177,8 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
         if (webTarget != null) {
             val main = webTarget.compilations.getByName("main")
             main.defaultSourceSet.kotlin.srcDir(generateBindings.flatMap { it.jsMainDirectory })
+            // Supply the ESM convention when RN2KMP is creating the target's browser library.
+            if (webTarget.binaries.isEmpty() && webTarget.subTargets.size == 1) webTarget.useEsModules()
             val library = webTarget.binaries.library().single { it.mode == KotlinJsBinaryMode.PRODUCTION }
             val publicManifest = tasks.named("${webTarget.name}PublicPackageJson", PublicPackageJsonTask::class.java)
             tasks.register<AssembleWebPackageTask>("generateReactNativeBindings") {

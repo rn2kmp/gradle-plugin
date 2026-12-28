@@ -6,6 +6,7 @@ import dev.rn2kmp.backend.ios.IosBackend
 import dev.rn2kmp.backend.ios.IosBackendConfiguration
 import dev.rn2kmp.backend.typescript.TypeScriptBackend
 import dev.rn2kmp.backend.typescript.TypeScriptBackendConfiguration
+import dev.rn2kmp.backend.typescript.WebPackageAssembler
 import dev.rn2kmp.ir.backends.BackendConfiguration
 import dev.rn2kmp.ir.backends.FileDestination
 import dev.rn2kmp.ir.backends.GeneratedFile
@@ -13,6 +14,7 @@ import dev.rn2kmp.ir.registry.Registry
 import kotlinx.serialization.json.Json
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
@@ -85,6 +87,10 @@ abstract class GenerateBindingsTask : DefaultTask() {
     @get:Internal
     abstract val installedPackageDirectory: DirectoryProperty
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val webResourceOutputs: ConfigurableFileCollection
+
     @get:Optional
     @get:OutputDirectory
     abstract val jsMainDirectory: DirectoryProperty
@@ -120,7 +126,16 @@ abstract class GenerateBindingsTask : DefaultTask() {
         )
 
         val files = buildList {
-            addAll(TypeScriptBackend().generate(registry, TypeScriptBackendConfiguration(common = configuration, web = jsMainDirectory.isPresent)))
+            addAll(
+                TypeScriptBackend().generate(
+                    registry,
+                    TypeScriptBackendConfiguration(
+                        common = configuration,
+                        web = jsMainDirectory.isPresent,
+                        webResources = WebPackageAssembler.hasComposeResources(webResourceOutputs.files),
+                    ),
+                )
+            )
             addAll(
                 AndroidBackend().generate(
                     registry,
