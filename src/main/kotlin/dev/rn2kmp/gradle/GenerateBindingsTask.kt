@@ -82,6 +82,13 @@ abstract class GenerateBindingsTask : DefaultTask() {
     @get:OutputDirectory
     abstract val iosMainDirectory: DirectoryProperty
 
+    @get:Internal
+    abstract val installedPackageDirectory: DirectoryProperty
+
+    @get:Optional
+    @get:OutputDirectory
+    abstract val jsMainDirectory: DirectoryProperty
+
     /** Paths written in the generated package are relative to it, so it keeps working when moved with the project. */
     @get:Input
     val relativePaths: Map<String, String>
@@ -92,7 +99,7 @@ abstract class GenerateBindingsTask : DefaultTask() {
         )
 
     private fun relativeToPackage(directory: DirectoryProperty): String {
-        val from = packageDirectory.get().asFile.toPath().toAbsolutePath().normalize()
+        val from = installedPackageDirectory.orElse(packageDirectory).get().asFile.toPath().toAbsolutePath().normalize()
         val to = directory.get().asFile.toPath().toAbsolutePath().normalize()
         return from.relativize(to).toString().replace(File.separatorChar, '/').ifEmpty { "." }
     }
@@ -113,7 +120,7 @@ abstract class GenerateBindingsTask : DefaultTask() {
         )
 
         val files = buildList {
-            addAll(TypeScriptBackend().generate(registry, TypeScriptBackendConfiguration(common = configuration)))
+            addAll(TypeScriptBackend().generate(registry, TypeScriptBackendConfiguration(common = configuration, web = jsMainDirectory.isPresent)))
             addAll(
                 AndroidBackend().generate(
                     registry,
@@ -144,7 +151,7 @@ abstract class GenerateBindingsTask : DefaultTask() {
             FileDestination.REACT_NATIVE_PACKAGE to packageDirectory.get().asFile,
             FileDestination.KMP_ANDROID_MAIN to androidMainDirectory.get().asFile,
             FileDestination.KMP_IOS_MAIN to iosMainDirectory.get().asFile,
-        )
+        ) + jsMainDirectory.orNull?.let { mapOf(FileDestination.KMP_JS_MAIN to it.asFile) }.orEmpty()
         val destinations = generatedDirectories + (FileDestination.KMP_PROJECT to kmpProjectDirectory.get().asFile)
 
         generatedDirectories.values.forEach { directory ->
