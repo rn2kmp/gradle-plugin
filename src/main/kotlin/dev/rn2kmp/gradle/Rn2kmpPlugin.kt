@@ -15,7 +15,7 @@ import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
 import org.jetbrains.kotlin.gradle.targets.js.npm.PublicPackageJsonTask
 
 abstract class Rn2kmpPlugin : Plugin<Project> {
-    private val rn2kmpVersion = "0.3.0-web-SNAPSHOT"
+    private val rn2kmpVersion = "0.3.0"
 
     override fun apply(project: Project) {
         project.pluginManager.apply("com.google.devtools.ksp")

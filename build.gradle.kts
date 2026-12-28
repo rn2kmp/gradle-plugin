@@ -17,7 +17,7 @@ dependencies {
 }
 
 group = "dev.rn2kmp"
-version = "0.3.0-web-SNAPSHOT"
+version = "0.3.0"
 
 kotlin {
     jvmToolchain(21)
