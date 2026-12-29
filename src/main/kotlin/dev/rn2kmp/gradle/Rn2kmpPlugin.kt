@@ -9,9 +9,13 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.cocoapods.CocoapodsExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.Framework
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.targets.js.dsl.KotlinJsBinaryMode
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinBrowserJsIr
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrTarget
+import org.jetbrains.kotlin.gradle.targets.js.npm.PublicPackageJsonTask
 
 abstract class Rn2kmpPlugin : Plugin<Project> {
-    private val rn2kmpVersion = "0.2.0"
+    private val rn2kmpVersion = "0.3.0"
 
     override fun apply(project: Project) {
         project.pluginManager.apply("com.google.devtools.ksp")
@@ -118,17 +122,26 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
         // Captured here: inside the task configuration, `name`, `path` and `group` are the task's.
         val project = this
 
+        val webTarget = extensions.getByType<KotlinMultiplatformExtension>()
+            .targets.withType<KotlinJsIrTarget>().filter {
+                it.wasmTargetType == null && it.subTargets.withType<KotlinBrowserJsIr>().isNotEmpty()
+            }.let { targets ->
+                require(targets.size <= 1) { "[RN2KMP] Only one Kotlin/JS browser target can supply the generated package" }
+                targets.singleOrNull()
+            }
         val generateBindings = tasks.register(
-            "generateReactNativeBindings",
+            if (webTarget == null) "generateReactNativeBindings" else "generateReactNativeSources",
             GenerateBindingsTask::class.java,
         ) {
-            group = "rn2kmp"
+            if (webTarget == null) group = "rn2kmp"
             description = "Generates React Native bindings from the RN2KMP registry"
 
             dependsOn(kspConfig.taskName)
             // The generated package is usable as is: the Android dependencies are exported, the KMP podspec is written,
             // and CocoaPods finds a framework (a dummy one until the first Xcode build, a valid one is kept).
-            dependsOn(project.tasks.matching { it.name in setOf(EXPORT_TASK, "podspec", "generateDummyFramework") })
+            if (webTarget == null) {
+                dependsOn(project.tasks.matching { it.name in setOf(EXPORT_TASK, "podspec", "generateDummyFramework") })
+            }
 
             registryFile.set(layout.buildDirectory.file("generated/ksp/metadata/commonMain/resources/rn2kmp/registry.json"))
             packageName.set(extension.packageName)
@@ -148,9 +161,36 @@ abstract class Rn2kmpPlugin : Plugin<Project> {
             kmpRootDirectory.set(project.rootProject.layout.projectDirectory)
             kmpProjectDirectory.set(project.layout.projectDirectory)
             mavenRepositoryDirectory.set(extension.mavenRepositoryDirectory)
-            packageDirectory.set(extension.packageDirectory)
+            if (webTarget == null) {
+                packageDirectory.set(extension.packageDirectory)
+            } else {
+                val main = webTarget.compilations.getByName("main")
+                webResourceOutputs.from(project.tasks.named(main.processResourcesTaskName))
+                installedPackageDirectory.set(extension.packageDirectory)
+                packageDirectory.set(layout.buildDirectory.dir("generated/rn2kmp/package-staging"))
+                jsMainDirectory.set(layout.buildDirectory.dir("generated/rn2kmp/kotlin/${webTarget.name}Main"))
+            }
             androidMainDirectory.set(layout.buildDirectory.dir("generated/rn2kmp/kotlin/androidMain"))
             iosMainDirectory.set(layout.buildDirectory.dir("generated/rn2kmp/kotlin/iosMain"))
+        }
+
+        if (webTarget != null) {
+            val main = webTarget.compilations.getByName("main")
+            main.defaultSourceSet.kotlin.srcDir(generateBindings.flatMap { it.jsMainDirectory })
+            // Supply the ESM convention when RN2KMP is creating the target's browser library.
+            if (webTarget.binaries.isEmpty() && webTarget.subTargets.size == 1) webTarget.useEsModules()
+            val library = webTarget.binaries.library().single { it.mode == KotlinJsBinaryMode.PRODUCTION }
+            val publicManifest = tasks.named("${webTarget.name}PublicPackageJson", PublicPackageJsonTask::class.java)
+            tasks.register<AssembleWebPackageTask>("generateReactNativeBindings") {
+                group = "rn2kmp"
+                description = "Generates the React Native package with the Kotlin/JS browser bindings"
+                dependsOn(project.tasks.matching { it.name in setOf(EXPORT_TASK, "podspec", "generateDummyFramework") })
+                bindingsDirectory.set(generateBindings.flatMap { it.packageDirectory })
+                browserFiles.from(library.linkSyncTask)
+                mainFileName.set(library.mainFileName)
+                kotlinManifest.fileProvider(publicManifest.map { it.packageJsonFile })
+                packageDirectory.set(extension.packageDirectory)
+            }
         }
 
         // The common source set is not used: KSP reads it to build the registry, so it cannot depend on the bindings.

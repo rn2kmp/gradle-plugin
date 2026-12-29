@@ -6,6 +6,7 @@ import dev.rn2kmp.backend.ios.IosBackend
 import dev.rn2kmp.backend.ios.IosBackendConfiguration
 import dev.rn2kmp.backend.typescript.TypeScriptBackend
 import dev.rn2kmp.backend.typescript.TypeScriptBackendConfiguration
+import dev.rn2kmp.backend.typescript.WebPackageAssembler
 import dev.rn2kmp.ir.backends.BackendConfiguration
 import dev.rn2kmp.ir.backends.FileDestination
 import dev.rn2kmp.ir.backends.GeneratedFile
@@ -13,6 +14,7 @@ import dev.rn2kmp.ir.registry.Registry
 import kotlinx.serialization.json.Json
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
@@ -82,6 +84,17 @@ abstract class GenerateBindingsTask : DefaultTask() {
     @get:OutputDirectory
     abstract val iosMainDirectory: DirectoryProperty
 
+    @get:Internal
+    abstract val installedPackageDirectory: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val webResourceOutputs: ConfigurableFileCollection
+
+    @get:Optional
+    @get:OutputDirectory
+    abstract val jsMainDirectory: DirectoryProperty
+
     /** Paths written in the generated package are relative to it, so it keeps working when moved with the project. */
     @get:Input
     val relativePaths: Map<String, String>
@@ -92,7 +105,7 @@ abstract class GenerateBindingsTask : DefaultTask() {
         )
 
     private fun relativeToPackage(directory: DirectoryProperty): String {
-        val from = packageDirectory.get().asFile.toPath().toAbsolutePath().normalize()
+        val from = installedPackageDirectory.orElse(packageDirectory).get().asFile.toPath().toAbsolutePath().normalize()
         val to = directory.get().asFile.toPath().toAbsolutePath().normalize()
         return from.relativize(to).toString().replace(File.separatorChar, '/').ifEmpty { "." }
     }
@@ -113,7 +126,16 @@ abstract class GenerateBindingsTask : DefaultTask() {
         )
 
         val files = buildList {
-            addAll(TypeScriptBackend().generate(registry, TypeScriptBackendConfiguration(common = configuration)))
+            addAll(
+                TypeScriptBackend().generate(
+                    registry,
+                    TypeScriptBackendConfiguration(
+                        common = configuration,
+                        web = jsMainDirectory.isPresent,
+                        webResources = WebPackageAssembler.hasComposeResources(webResourceOutputs.files),
+                    ),
+                )
+            )
             addAll(
                 AndroidBackend().generate(
                     registry,
@@ -144,7 +166,7 @@ abstract class GenerateBindingsTask : DefaultTask() {
             FileDestination.REACT_NATIVE_PACKAGE to packageDirectory.get().asFile,
             FileDestination.KMP_ANDROID_MAIN to androidMainDirectory.get().asFile,
             FileDestination.KMP_IOS_MAIN to iosMainDirectory.get().asFile,
-        )
+        ) + jsMainDirectory.orNull?.let { mapOf(FileDestination.KMP_JS_MAIN to it.asFile) }.orEmpty()
         val destinations = generatedDirectories + (FileDestination.KMP_PROJECT to kmpProjectDirectory.get().asFile)
 
         generatedDirectories.values.forEach { directory ->
